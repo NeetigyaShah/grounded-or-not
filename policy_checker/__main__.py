@@ -8,7 +8,7 @@ from pathlib import Path
 
 from . import check_answer
 from .models import cache_dir, install_models
-from .online import openrouter
+from .online import jev, openrouter
 
 
 def _read(path: Path) -> str:
@@ -66,12 +66,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--answer", type=Path, help="UTF-8 answer file")
     parser.add_argument("--question", help="optional customer question")
     parser.add_argument("--required-facts", type=Path, help="JSON array of required policy facts")
-    parser.add_argument("--openrouter-model", help="opt in to hosted review for unresolved claims")
+    review = parser.add_mutually_exclusive_group()
+    review.add_argument("--openrouter-model", help="opt in to hosted chat-model review")
+    review.add_argument("--jev", action="store_true", help="opt in to TypeSafe Jev decisions for unresolved claims")
     parser.add_argument("--json", action="store_true", help="print structured JSON")
     args = parser.parse_args(argv)
 
     if (args.demo or args.setup) and any(
-        (args.reference, args.answer, args.question, args.required_facts, args.openrouter_model)
+        (args.reference, args.answer, args.question, args.required_facts, args.openrouter_model, args.jev)
     ):
         parser.error("--demo and --setup do not accept claim input options.")
     if args.demo and args.setup:
@@ -88,11 +90,11 @@ def main(argv: list[str] | None = None) -> int:
             reports = _demo(args.model_dir)
         else:
             escalation = None
-            if args.openrouter_model:
+            if args.openrouter_model or args.jev:
                 token = os.environ.get("OPENROUTER_API_KEY")
                 if not token:
-                    parser.error("--openrouter-model requires OPENROUTER_API_KEY.")
-                escalation = openrouter(args.openrouter_model, token)
+                    parser.error("Hosted review requires OPENROUTER_API_KEY.")
+                escalation = jev(token) if args.jev else openrouter(args.openrouter_model, token)
             facts = json.loads(_read(args.required_facts)) if args.required_facts else None
             reports = check_answer(
                 _read(args.reference), _read(args.answer), question=args.question,

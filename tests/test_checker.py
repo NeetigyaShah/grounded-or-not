@@ -3,13 +3,14 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from policy_checker import check_answer
+from policy_checker.checker import Finding, _find
 from policy_checker.constraints import aligned_conflict, details_missing, stronger_modal
 from policy_checker.evidence import Document
 from policy_checker.models import cache_dir, load_models
-from policy_checker.online import _verified_result
+from policy_checker.online import _verified_result, jev
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,6 +48,52 @@ class CheckerTests(unittest.TestCase):
         self.assert_span(source, found.evidence[0].citation())
         self.assertIsNone(_verified_result({**reply, "quote": "A battery is always covered."}, (passage,)))
         self.assertIsNone(_verified_result({**reply, "passage": -1}, (passage,)))
+
+    def test_jev_uses_typed_choices_and_cites_the_original_passage(self):
+        source = "# Hardware\n\nThe cover resists rain.\n\nThe cover does not seal the charging port."
+        first, second = Document(source).passages()
+        yes = jev_choice("supported", 0.96, 0.01, 0.03)
+        no = jev_choice("contradicted", 0.01, 0.96, 0.03)
+        unsure = jev_choice("insufficient", 0.20, 0.19, 0.61)
+        cases = [
+            ({"passage_1": yes, "passage_2": unsure}, "supported"),
+            ({"passage_1": unsure, "passage_2": no}, "contradicted"),
+            ({"passage_1": yes, "passage_2": no}, None),
+            ({"passage_1": yes}, None),
+            ({"passage_1": unsure, "passage_2": unsure}, None),
+        ]
+        for answers, expected in cases:
+            with self.subTest(answers=answers), patch(
+                "policy_checker.online._post_json", return_value={"answers": answers},
+            ) as post:
+                result = jev("test-token")("The cover protects the port from showers.", (first, second))
+                url, _, body = post.call_args.args
+                self.assertEqual(url, "https://openrouter.ai/api/alpha/decisions")
+                self.assertEqual(body["model"], "typesafe/jev-1.14")
+                self.assertEqual(set(body["state"]), {"claim", "passage_1", "passage_2"})
+                self.assertEqual(body["questions"]["passage_1"]["type"], "choice")
+                self.assertEqual(result.verdict if result else None, expected)
+                if result:
+                    self.assertEqual(result.source, "jev")
+                    self.assert_span(source, result.evidence[0].citation())
+
+        with patch("policy_checker.online._post_json", side_effect=TimeoutError):
+            self.assertIsNone(jev("test-token")("A claim.", (first,)))
+
+    def test_jev_only_reviews_eligible_local_uncertainty(self):
+        qualified, plain = Document("Use the hub only if it is grounded.\n\nSecure the hub to a wall.").passages()
+        judge = Mock(return_value=None)
+        index = Mock()
+        with patch("policy_checker.checker._review_candidates") as review:
+            review.return_value = Finding("inconclusive", "Local doubt.", (qualified, plain), "local-review")
+            result = _find("The hub can be put into service.", index, None, None, judge)
+            judge.assert_called_once_with("The hub can be put into service.", (plain,))
+            self.assertEqual(result.verdict, "inconclusive")
+
+            judge.reset_mock()
+            review.return_value = Finding("contradicted", "The limit is lower.", (plain,), "exact-detail")
+            _find("The hub can be put into service.", index, None, None, judge)
+            judge.assert_not_called()
 
     def test_invalid_inputs_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "both contain text"):
@@ -97,3 +144,10 @@ class CheckerTests(unittest.TestCase):
         self.assertEqual(source[span["start"]:span["end"]], span["text"])
         self.assertEqual(source.count("\n", 0, span["start"]) + 1, span["start_line"])
         self.assertEqual(source.count("\n", 0, span["end"] - 1) + 1, span["end_line"])
+
+
+def jev_choice(choice, support, contradiction, insufficient):
+    return {
+        "type": "choice", "choice": choice,
+        "probabilities": {"supported": support, "contradicted": contradiction, "insufficient": insufficient},
+    }

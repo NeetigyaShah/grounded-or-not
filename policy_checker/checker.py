@@ -144,15 +144,30 @@ def _review_candidates(claim: str, candidates: list[Candidate], models) -> Findi
     return Finding("no_evidence", "No relevant policy passage was found.")
 
 
+def _eligible_for_escalation(claim: str, passage: Passage) -> bool:
+    text = passage.span.text
+    qualifier = parts(text)[1]
+    return (
+        not details_missing(claim, text)
+        and not stronger_modal(claim, text)
+        and (not qualifier or normalize(parts(claim)[1]) == normalize(qualifier))
+    )
+
+
 def _find(claim: str, index: EvidenceIndex, vector, models, escalation=None) -> Finding:
     if _SOCIAL.fullmatch(normalize(claim)) or claim.rstrip().endswith("?"):
         return Finding("not_checkable", "This sentence is conversational framing or a question.")
     candidates = index.search(claim, vector)
     result = _review_candidates(claim, candidates, models)
     if escalation and result.source == "local-review":
-        revised = escalation(claim, result.evidence)
-        if revised and not details_missing(claim, revised.evidence[0].span.text):
-            return revised
+        eligible = tuple(
+            passage for passage in result.evidence
+            if _eligible_for_escalation(claim, passage)
+        )
+        if eligible:
+            revised = escalation(claim, eligible)
+            if revised and not details_missing(claim, revised.evidence[0].span.text):
+                return revised
     return result
 
 

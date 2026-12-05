@@ -68,7 +68,15 @@ The policy summaries draw on these public documents. [Steam](https://store.steam
 
 ## Optional hosted review
 
-The default checker stays offline after setup. To try a second opinion on unresolved local judgments, provide `OPENROUTER_API_KEY` in your environment and add `--openrouter-model MODEL_ID` to a file check. Choose a model that supports structured outputs. The service receives one claim and the retrieved policy passages for that claim. The checker validates the returned quote against the supplied passage and retains the local verdict if the response is unusable. [OpenRouter structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs)
+The default checker stays offline after setup. To let TypeSafe Jev review an inconclusive local semantic judgment, provide `OPENROUTER_API_KEY` in your environment and run a file check with `--jev`.
+
+```text
+python -m policy_checker --reference policy.txt --answer answer.txt --jev
+```
+
+Jev runs after retrieval, local inference, and exact-detail checks. The hosted request sends one claim and up to two eligible policy passages. Jev 1.14 makes a typed decision for each passage: support, contradiction, or insufficient evidence. The checker cites the original passage and keeps the local review verdict when Jev is unsure, the passages disagree, or the service fails. A 0.90 decision threshold is a starting point for evaluation. [OpenRouter Decisions API and Jev](https://openrouter.ai/blog/insights/what-is-jev/)
+
+As an alternative, `--openrouter-model MODEL_ID` uses a hosted chat model with structured outputs. Choose one hosted reviewer per run. [OpenRouter structured outputs](https://openrouter.ai/docs/guides/features/structured-outputs)
 
 ## What I’d change
 
