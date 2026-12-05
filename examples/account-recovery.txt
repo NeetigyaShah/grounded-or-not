@@ -1,0 +1,5 @@
+# GitHub account recovery
+
+A recovery code is invalid after its first use.
+Generating new recovery codes makes the previous set invalid.
+GitHub Support cannot restore an account when no recovery method remains available.

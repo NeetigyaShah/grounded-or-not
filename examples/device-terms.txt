@@ -1,0 +1,9 @@
+# Hub operating terms
+
+The hub supports up to 12 sensors in local mode.
+The cloud service supports up to 20 sensors.
+
+# Installation
+
+The hub may be installed outdoors only if an IP65 enclosure is used.
+The wall adapter provides 12 volts.

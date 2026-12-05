@@ -29,5 +29,30 @@
     "answer": "Mozilla VPN has a 30-day money-back guarantee. Card refunds arrive in 30 business days. You can try the service without risking what you paid for the first 30 days if you buy directly from Mozilla.",
     "expected": ["supported", "contradicted", "supported"],
     "known_misses": {"3": "unsupported"}
+  },
+  {
+    "id": "iphone-warranty",
+    "reference": "iphone-warranty.txt",
+    "answer": "A factory defect is covered for the first year after purchase. The limited warranty covers liquid damage to the iPhone. Apple will replace every iPhone with delivery damage overnight.",
+    "expected": ["supported", "contradicted", "unsupported"],
+    "known_misses": {"3": "inconclusive"}
+  },
+  {
+    "id": "account-recovery",
+    "reference": "account-recovery.txt",
+    "answer": "A recovery code stops working after you use it. Old recovery codes will still work after you create a fresh set. Support staff can restore an account without proof of ownership.",
+    "expected": ["supported", "contradicted", "unsupported"],
+    "known_misses": {"3": "inconclusive"},
+    "required_facts": [
+      "Generating new recovery codes makes the previous set invalid.",
+      "A recovery code stops working after you use it."
+    ],
+    "expected_coverage": ["omitted", "covered"]
+  },
+  {
+    "id": "device-terms",
+    "reference": "device-terms.txt",
+    "answer": "The hub supports up to 20 sensors in local mode. The hub may be installed outdoors. The wall adapter provides 12 volts. The Moon is made of cheese.",
+    "expected": ["contradicted", "partially_supported", "supported", "no_evidence"]
   }
 ]

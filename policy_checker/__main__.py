@@ -2,10 +2,13 @@
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 
 from . import check_answer
+from .models import cache_dir, install_models
+from .online import openrouter
 
 
 def _read(path: Path) -> str:
@@ -13,14 +16,15 @@ def _read(path: Path) -> str:
         return source.read()
 
 
-def _demo() -> list[dict]:
+def _demo(model_dir: Path) -> list[dict]:
     directory = Path(__file__).resolve().parents[1] / "examples"
     examples = json.loads(_read(directory / "cases.json"))
     return [
         {
             "case": example["id"],
             "expected": example["expected"],
-            **check_answer(_read(directory / example["reference"]), example["answer"]),
+            **check_answer(_read(directory / example["reference"]), example["answer"],
+                           required_facts=example.get("required_facts"), model_dir=model_dir),
         }
         for example in examples
     ]
@@ -40,32 +44,64 @@ def _print_report(report: dict) -> None:
             first, last = passage["start_line"], passage["end_line"]
             location = f"line {first}" if first == last else f"lines {first}-{last}"
             quote = passage["text"].replace("\n", "\n   ")
-            print(f"   Policy {location} | {quote}")
+            section = f' [{passage["section"]}]' if passage["section"] else ""
+            print(f"   Policy {location}{section} | {quote}")
     totals = ", ".join(
         f'{count} {verdict.replace("_", " ")}'
         for verdict, count in report["summary"].items()
         if count
     )
     print(f"   Summary: {totals}")
+    print(f'   Answer gate: {report["answer_gate"]}')
+    for fact in report["coverage"]["facts"]:
+        print(f'   Required fact ({fact["verdict"]}): {fact["fact"]}')
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--demo", action="store_true", help="run the bundled examples")
+    parser.add_argument("--setup", action="store_true", help="download the pinned CPU models")
+    parser.add_argument("--model-dir", type=Path, default=cache_dir(), help="local model directory")
     parser.add_argument("--reference", type=Path, help="UTF-8 policy file")
     parser.add_argument("--answer", type=Path, help="UTF-8 answer file")
+    parser.add_argument("--question", help="optional customer question")
+    parser.add_argument("--required-facts", type=Path, help="JSON array of required policy facts")
+    parser.add_argument("--openrouter-model", help="opt in to hosted review for unresolved claims")
     parser.add_argument("--json", action="store_true", help="print structured JSON")
     args = parser.parse_args(argv)
 
-    if args.demo and (args.reference or args.answer):
-        parser.error("--demo cannot be combined with --reference or --answer.")
-    if not args.demo and not (args.reference and args.answer):
-        parser.error("Supply --demo or both --reference and --answer.")
+    if (args.demo or args.setup) and any(
+        (args.reference, args.answer, args.question, args.required_facts, args.openrouter_model)
+    ):
+        parser.error("--demo and --setup do not accept claim input options.")
+    if args.demo and args.setup:
+        parser.error("Run --setup and --demo as separate commands.")
+    if not (args.demo or args.setup or (args.reference and args.answer)):
+        parser.error("Supply --setup, --demo, or both --reference and --answer.")
 
     try:
-        reports = _demo() if args.demo else check_answer(_read(args.reference), _read(args.answer))
-    except (OSError, ValueError) as error:
+        if args.setup:
+            install_models(args.model_dir)
+            print(f"Local CPU models are ready in {args.model_dir}")
+            return 0
+        if args.demo:
+            reports = _demo(args.model_dir)
+        else:
+            escalation = None
+            if args.openrouter_model:
+                token = os.environ.get("OPENROUTER_API_KEY")
+                if not token:
+                    parser.error("--openrouter-model requires OPENROUTER_API_KEY.")
+                escalation = openrouter(args.openrouter_model, token)
+            facts = json.loads(_read(args.required_facts)) if args.required_facts else None
+            reports = check_answer(
+                _read(args.reference), _read(args.answer), question=args.question,
+                required_facts=facts, model_dir=args.model_dir, escalation=escalation,
+            )
+    except (OSError, ValueError, ImportError) as error:
         print(f"Error: {error}", file=sys.stderr)
+        if isinstance(error, ImportError):
+            print("Install dependencies with python -m pip install -r requirements.txt.", file=sys.stderr)
         return 2
 
     if args.json:
