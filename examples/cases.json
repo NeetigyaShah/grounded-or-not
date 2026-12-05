@@ -1,0 +1,33 @@
+[
+  {
+    "id": "supported",
+    "reference": "shop.txt",
+    "answer": "You can request a refund within 30 days of purchase if the item is unused. Return shipping fees are not refundable.",
+    "expected": ["supported", "supported"]
+  },
+  {
+    "id": "invented-benefit",
+    "reference": "shop.txt",
+    "answer": "Returns include a free pickup service.",
+    "expected": ["unsupported"]
+  },
+  {
+    "id": "missing-condition",
+    "reference": "shop.txt",
+    "answer": "You may request a refund within 30 days of purchase. Return shipping fees are not refundable.",
+    "expected": ["partially_supported", "supported"]
+  },
+  {
+    "id": "steam",
+    "reference": "steam.txt",
+    "answer": "Steam games are eligible for the standard refund within 14 days of purchase. Steam games are eligible for the standard refund within 30 days of purchase if playtime is less than two hours.",
+    "expected": ["partially_supported", "contradicted"]
+  },
+  {
+    "id": "mozilla-vpn",
+    "reference": "mozilla-vpn.txt",
+    "answer": "Mozilla VPN has a 30-day money-back guarantee. Card refunds arrive in 30 business days. You can try the service without risking what you paid for the first 30 days if you buy directly from Mozilla.",
+    "expected": ["supported", "contradicted", "supported"],
+    "known_misses": {"3": "unsupported"}
+  }
+]
